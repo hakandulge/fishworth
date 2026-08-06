@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FİSH — FishWorth · Fish Value Estimator</title>
+<meta name="description" content="FishWorth (FİSH) — a browser prototype that estimates the market value of about 70 fish species. Demo estimates only.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐟</text></svg>">
+<style>
+  :root{
+    --bg-deep:#061321;
+    --bg-mid:#0a1e33;
+    --card:#0f2a44;
+    --card-hover:#153353;
+    --line:#1e3a5c;
+    --text:#eaf3fb;
+    --text-dim:#9db8d2;
+    --accent:#37c3ff;
+    --accent-2:#41e0b0;
+    --gold:#ffd166;
+    --danger:#ff6b6b;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:linear-gradient(180deg,var(--bg-deep) 0%,var(--bg-mid) 60%,#0c2438 100%);
+    color:var(--text);
+    min-height:100vh;
+  }
+  header{
+    position:sticky;top:0;z-index:50;
+    background:rgba(6,19,33,.85);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+    padding:14px 20px;
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  }
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.35rem;letter-spacing:.5px}
+  .logo .fish-ico{font-size:1.6rem}
+  .logo span.fi{color:var(--accent)}
+  .tagline{color:var(--text-dim);font-size:.8rem;margin-top:2px}
+  .currency-switch{margin-left:auto;display:flex;gap:6px}
+  .currency-switch button{
+    background:var(--card);color:var(--text-dim);border:1px solid var(--line);
+    padding:6px 14px;border-radius:999px;cursor:pointer;font-weight:700;font-size:.85rem;
+    transition:.15s;
+  }
+  .currency-switch button.active{background:var(--accent);color:#04283c;border-color:var(--accent)}
+  .demo-banner{
+    background:linear-gradient(90deg,#3a2c00,#4a3a05);
+    color:var(--gold);border-bottom:1px solid #6b5410;
+    padding:8px 20px;font-size:.83rem;text-align:center;
+  }
+  main{max-width:1180px;margin:0 auto;padding:24px 20px 80px}
+  .layout{display:grid;grid-template-columns:1.15fr .85fr;gap:22px}
+  @media(max-width:900px){.layout{grid-template-columns:1fr}}
+  h2{font-size:1.02rem;text-transform:uppercase;letter-spacing:1.2px;color:var(--text-dim);margin-bottom:12px}
+  .panel{background:rgba(15,42,68,.55);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:22px}
+  /* search + filters */
+  .searchbar{display:flex;gap:10px;margin-bottom:12px}
+  .searchbar input{
+    flex:1;background:var(--bg-deep);border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;color:var(--text);font-size:1rem;outline:none;
+  }
+  .searchbar input:focus{border-color:var(--accent)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{
+    background:var(--card);border:1px solid var(--line);color:var(--text-dim);
+    border-radius:999px;padding:6px 13px;font-size:.82rem;cursor:pointer;transition:.15s;white-space:nowrap;
+  }
+  .chip.active{background:var(--accent-2);border-color:var(--accent-2);color:#03301f;font-weight:700}
+  /* species grid */
+  .species-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;max-height:520px;overflow-y:auto;padding-right:4px}
+  .species-card{
+    background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;
+    cursor:pointer;transition:.15s;position:relative;
+  }
+  .species-card:hover{background:var(--card-hover);transform:translateY(-2px)}
+  .species-card.selected{border-color:var(--accent);box-shadow:0 0 0 2px rgba(55,195,255,.35)}
+  .species-card .emoji{font-size:1.7rem}
+  .species-card .name{font-weight:700;font-size:.92rem;margin-top:6px;line-height:1.25}
+  .species-card .sci{font-size:.72rem;color:var(--text-dim);font-style:italic;margin-top:2px}
+  .species-card .cat{font-size:.68rem;color:var(--accent-2);margin-top:5px;text-transform:uppercase;letter-spacing:.5px}
+  .fav-btn{
+    position:absolute;top:8px;right:8px;background:none;border:none;font-size:1.05rem;cursor:pointer;
+    color:#3d5a7a;transition:.15s;line-height:1;
+  }
+  .fav-btn.faved{color:var(--gold)}
+  .protected-tag{
+    display:inline-block;background:rgba(255,107,107,.15);color:var(--danger);
+    font-size:.65rem;font-weight:700;border-radius:6px;padding:2px 6px;margin-top:5px;
+  }
+  .empty-msg{color:var(--text-dim);padding:18px;text-align:center;grid-column:1/-1}
+  /* estimator */
+  .selected-header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .selected-header .emoji{font-size:2.4rem}
+  .selected-header .name{font-weight:800;font-size:1.2rem}
+  .selected-header .sci{color:var(--text-dim);font-style:italic;font-size:.85rem}
+  .photo-drop{
+    border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;
+    color:var(--text-dim);cursor:pointer;transition:.15s;margin-bottom:16px;font-size:.9rem;
+  }
+  .photo-drop:hover{border-color:var(--accent);color:var(--text)}
+  .photo-drop img{max-width:100%;max-height:180px;border-radius:10px;margin-top:10px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:.82rem;color:var(--text-dim);margin-bottom:6px;font-weight:600}
+  .field .val{color:var(--accent);font-weight:800}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  select,.field input[type=number]{
+    width:100%;background:var(--bg-deep);border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;color:var(--text);font-size:.95rem;outline:none;
+  }
+  .estimate-btn{
+    width:100%;background:linear-gradient(90deg,var(--accent),#2b9fd8);
+    color:#04283c;border:none;border-radius:12px;padding:14px;font-size:1.05rem;font-weight:800;
+    cursor:pointer;transition:.15s;letter-spacing:.3px;
+  }
+  .estimate-btn:hover{filter:brightness(1.1)}
+  .estimate-btn:disabled{opacity:.4;cursor:not-allowed}
+  .result{
+    margin-top:16px;background:rgba(65,224,176,.08);border:1px solid rgba(65,224,176,.4);
+    border-radius:12px;padding:16px;text-align:center;display:none;
+  }
+  .result.show{display:block;animation:pop .25s ease}
+  @keyframes pop{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}
+  .result .range{font-size:1.7rem;font-weight:800;color:var(--accent-2)}
+  .result .meta{color:var(--text-dim);font-size:.82rem;margin-top:6px}
+  .result.noval{background:rgba(255,107,107,.08);border-color:rgba(255,107,107,.45)}
+  .result.noval .range{color:var(--danger);font-size:1.15rem}
+  .warn-box{
+    margin-top:12px;background:rgba(255,209,102,.08);border:1px solid rgba(255,209,102,.35);
+    border-radius:10px;padding:11px 13px;font-size:.82rem;color:var(--gold);display:none;
+  }
+  .warn-box.show{display:block}
+  /* lists */
+  .mini-list{display:flex;flex-direction:column;gap:8px}
+  .mini-item{
+    background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+    display:flex;align-items:center;gap:10px;font-size:.88rem;
+  }
+  .mini-item .grow{flex:1;min-width:0}
+  .mini-item .sub{color:var(--text-dim);font-size:.75rem;margin-top:2px}
+  .mini-item .amount{color:var(--accent-2);font-weight:800;white-space:nowrap}
+  .mini-item button{background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:.95rem}
+  .placeholder{color:var(--text-dim);font-size:.85rem;padding:6px 2px}
+  footer{
+    border-top:1px solid var(--line);margin-top:30px;padding:26px 20px;
+    color:var(--text-dim);font-size:.8rem;line-height:1.65;max-width:1180px;margin-left:auto;margin-right:auto;
+  }
+  footer strong{color:var(--gold)}
+  .count-note{color:var(--text-dim);font-size:.78rem;margin-bottom:8px}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo"><span class="fish-ico">🐟</span><span>F<span class="fi">İ</span>SH</span>&nbsp;<span style="font-weight:400;color:var(--text-dim);font-size:1rem">FishWorth</span></div>
+    <div class="tagline">What's that fish worth? Search, size it up, get an estimate.</div>
+  </div>
+  <div class="currency-switch" id="currencySwitch">
+    <button data-cur="USD" class="active">$ USD</button>
+    <button data-cur="EUR">€ EUR</button>
+    <button data-cur="TRY">₺ TRY</button>
+  </div>
+</header>
+
+<div class="demo-banner">⚠️ Demo prototype — species identification and prices are simulated estimates, not live market data or real AI photo recognition.</div>
+
+<main>
+  <div class="layout">
+
+    <!-- LEFT: browse -->
+    <section>
+      <div class="panel">
+        <h2>Find a fish</h2>
+        <div class="searchbar">
+          <input type="text" id="searchInput" placeholder="Search by name… (e.g. salmon, levrek, shark)" autocomplete="off">
+        </div>
+        <div class="chips" id="chips"></div>
+        <div class="count-note" id="countNote"></div>
+        <div class="species-grid" id="speciesGrid"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: estimator + lists -->
+    <section>
+      <div class="panel" id="estimatorPanel">
+        <h2>Value estimator</h2>
+        <div id="noSelection" class="placeholder">Select a fish on the left to start an estimate.</div>
+        <div id="estimator" style="display:none">
+          <div class="selected-header">
+            <div class="emoji" id="selEmoji"></div>
+            <div>
+              <div class="name" id="selName"></div>
+              <div class="sci" id="selSci"></div>
+            </div>
+          </div>
+
+          <div class="photo-drop" id="photoDrop">
+            📷 Add a photo (tap to upload or use camera)
+            <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+            <div id="photoPreview"></div>
+          </div>
+
+          <div class="field">
+            <label>Length: <span class="val" id="lenVal">40</span> cm</label>
+            <input type="range" id="lenInput" min="1" max="400" value="40">
+          </div>
+          <div class="field">
+            <label>Weight (kg)</label>
+            <input type="number" id="weightInput" min="0" step="0.1" placeholder="Optional — estimated from length if empty">
+          </div>
+          <div class="field">
+            <label>Condition</label>
+            <select id="condInput">
+              <option value="0.55">Poor — damaged / old</option>
+              <option value="0.8">Fair — some wear</option>
+              <option value="1" selected>Good — fresh / healthy</option>
+              <option value="1.25">Excellent — prize quality</option>
+            </select>
+          </div>
+
+          <button class="estimate-btn" id="estimateBtn">Estimate value</button>
+
+          <div class="result" id="resultBox">
+            <div class="range" id="resultRange"></div>
+            <div class="meta" id="resultMeta"></div>
+          </div>
+          <div class="warn-box" id="warnBox"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>⭐ Favorites</h2>
+        <div class="mini-list" id="favList"><div class="placeholder">No favorites yet — tap the star on a fish card.</div></div>
+      </div>
+
+      <div class="panel">
+        <h2>🕑 Recent estimates</h2>
+        <div class="mini-list" id="recentList"><div class="placeholder">Estimates you make will appear here.</div></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p><strong>Wildlife &amp; legal notice:</strong> Several species in this catalog (marked <span style="color:var(--danger)">PROTECTED</span>) are endangered or protected by law (e.g. CITES). Catching, keeping, or trading them may be illegal in your country. FishWorth shows no market value for protected wildlife and does not encourage catching or selling any protected species. Always follow local fishing regulations, seasons, and size limits.</p>
+  <p style="margin-top:10px"><strong>Demo disclaimer:</strong> FishWorth / FİSH is a browser prototype. The photo feature only previews your image — it does not perform real AI identification. Value ranges are illustrative demo figures with fixed example exchange rates (not live market prices). Do not use them for real transactions.</p>
+  <p style="margin-top:10px">FishWorth · FİSH — a hobby project. Built for learning and fun. 🐠</p>
+</footer>
+
+<script>
+/* ---------------- data ---------------- */
+/* unit: 'each' (whole fish / specimen) or 'kg' (market price per kg)
+   base: [min,max] in USD. protected: no legal market value shown. */
+const SPECIES = [
+  /* Aquarium (18) */
+  {n:"Neon Tetra",s:"Paracheirodon innesi",c:"Aquarium",e:"🐠",u:"each",b:[1,4],max:4},
+  {n:"Guppy",s:"Poecilia reticulata",c:"Aquarium",e:"🐠",u:"each",b:[1,10],max:6},
+  {n:"Betta (Siamese Fighting Fish)",s:"Betta splendens",c:"Aquarium",e:"🐠",u:"each",b:[4,40],max:7},
+  {n:"Goldfish",s:"Carassius auratus",c:"Aquarium",e:"🐡",u:"each",b:[2,60],max:35},
+  {n:"Koi Carp",s:"Cyprinus rubrofuscus",c:"Aquarium",e:"🎏",u:"each",b:[15,2000],max:90},
+  {n:"Freshwater Angelfish",s:"Pterophyllum scalare",c:"Aquarium",e:"🐠",u:"each",b:[5,45],max:15},
+  {n:"Discus",s:"Symphysodon spp.",c:"Aquarium",e:"🐠",u:"each",b:[25,300],max:20},
+  {n:"Oscar",s:"Astronotus ocellatus",c:"Aquarium",e:"🐠",u:"each",b:[8,80],max:35},
+  {n:"Clownfish",s:"Amphiprion ocellaris",c:"Aquarium",e:"🐠",u:"each",b:[15,80],max:11},
+  {n:"Blue Tang",s:"Paracanthurus hepatus",c:"Aquarium",e:"🐟",u:"each",b:[40,150],max:30},
+  {n:"Zebra Danio",s:"Danio rerio",c:"Aquarium",e:"🐟",u:"each",b:[1,5],max:5},
+  {n:"Corydoras Catfish",s:"Corydoras spp.",c:"Aquarium",e:"🐟",u:"each",b:[3,25],max:7},
+  {n:"Molly",s:"Poecilia sphenops",c:"Aquarium",e:"🐟",u:"each",b:[2,8],max:10},
+  {n:"Platy",s:"Xiphophorus maculatus",c:"Aquarium",e:"🐟",u:"each",b:[2,8],max:7},
+  {n:"Dwarf Gourami",s:"Trichogaster lalius",c:"Aquarium",e:"🐠",u:"each",b:[4,15],max:9},
+  {n:"Flowerhorn Cichlid",s:"hybrid cichlid",c:"Aquarium",e:"🐠",u:"each",b:[20,500],max:40},
+  {n:"Silver Arowana",s:"Osteoglossum bicirrhosum",c:"Aquarium",e:"🐉",u:"each",b:[40,400],max:90},
+  {n:"Asian Arowana",s:"Scleropages formosus",c:"Aquarium",e:"🐉",u:"each",b:[0,0],max:90,p:1,pw:"CITES-listed; trade is heavily restricted or illegal in many countries."},
+  /* Freshwater (12) */
+  {n:"Common Carp (Sazan)",s:"Cyprinus carpio",c:"Freshwater",e:"🐟",u:"kg",b:[2,6],max:110},
+  {n:"Rainbow Trout (Alabalık)",s:"Oncorhynchus mykiss",c:"Freshwater",e:"🐟",u:"kg",b:[6,14],max:80},
+  {n:"Brown Trout",s:"Salmo trutta",c:"Freshwater",e:"🐟",u:"kg",b:[8,18],max:90},
+  {n:"Northern Pike",s:"Esox lucius",c:"Freshwater",e:"🐊",u:"kg",b:[4,10],max:130},
+  {n:"European Perch",s:"Perca fluviatilis",c:"Freshwater",e:"🐟",u:"kg",b:[5,12],max:50},
+  {n:"Zander (Sudak)",s:"Sander lucioperca",c:"Freshwater",e:"🐟",u:"kg",b:[8,18],max:100},
+  {n:"Wels Catfish (Yayın)",s:"Silurus glanis",c:"Freshwater",e:"🐋",u:"kg",b:[3,8],max:280},
+  {n:"Tilapia",s:"Oreochromis niloticus",c:"Freshwater",e:"🐟",u:"kg",b:[3,7],max:60},
+  {n:"Largemouth Bass",s:"Micropterus salmoides",c:"Freshwater",e:"🐟",u:"kg",b:[5,12],max:75},
+  {n:"Bluegill",s:"Lepomis macrochirus",c:"Freshwater",e:"🐟",u:"kg",b:[4,9],max:40},
+  {n:"Crappie",s:"Pomoxis spp.",c:"Freshwater",e:"🐟",u:"kg",b:[5,11],max:50},
+  {n:"Beluga Sturgeon (Mersin)",s:"Huso huso",c:"Freshwater",e:"🐋",u:"kg",b:[0,0],max:500,p:1,pw:"Critically endangered; wild catch and trade are banned. Caviar trade is strictly regulated."},
+  /* Saltwater & Seafood (20) */
+  {n:"Atlantic Salmon (Somon)",s:"Salmo salar",c:"Seafood",e:"🐟",u:"kg",b:[9,20],max:150},
+  {n:"European Sea Bass (Levrek)",s:"Dicentrarchus labrax",c:"Seafood",e:"🐟",u:"kg",b:[8,18],max:100},
+  {n:"Gilt-head Bream (Çipura)",s:"Sparus aurata",c:"Seafood",e:"🐟",u:"kg",b:[7,16],max:70},
+  {n:"Anchovy (Hamsi)",s:"Engraulis encrasicolus",c:"Seafood",e:"🐟",u:"kg",b:[2,6],max:20},
+  {n:"Sardine (Sardalya)",s:"Sardina pilchardus",c:"Seafood",e:"🐟",u:"kg",b:[2,6],max:25},
+  {n:"Atlantic Mackerel (Uskumru)",s:"Scomber scombrus",c:"Seafood",e:"🐟",u:"kg",b:[3,8],max:45},
+  {n:"Horse Mackerel (İstavrit)",s:"Trachurus trachurus",c:"Seafood",e:"🐟",u:"kg",b:[2,7],max:40},
+  {n:"Atlantic Bonito (Palamut)",s:"Sarda sarda",c:"Seafood",e:"🐟",u:"kg",b:[4,10],max:80},
+  {n:"Bluefin Tuna (Orkinos)",s:"Thunnus thynnus",c:"Seafood",e:"🐋",u:"kg",b:[15,120],max:300,w:"Quota-managed species — commercial catch requires permits in most regions."},
+  {n:"Yellowfin Tuna",s:"Thunnus albacares",c:"Seafood",e:"🐟",u:"kg",b:[8,25],max:230},
+  {n:"Swordfish (Kılıç)",s:"Xiphias gladius",c:"Seafood",e:"🗡️",u:"kg",b:[10,25],max:450,w:"Minimum landing sizes apply in many regions."},
+  {n:"Atlantic Cod",s:"Gadus morhua",c:"Seafood",e:"🐟",u:"kg",b:[6,15],max:180},
+  {n:"Haddock",s:"Melanogrammus aeglefinus",c:"Seafood",e:"🐟",u:"kg",b:[5,13],max:100},
+  {n:"Atlantic Halibut",s:"Hippoglossus hippoglossus",c:"Seafood",e:"🐟",u:"kg",b:[12,28],max:250},
+  {n:"Turbot (Kalkan)",s:"Scophthalmus maximus",c:"Seafood",e:"🐟",u:"kg",b:[18,40],max:100},
+  {n:"Red Mullet (Barbun)",s:"Mullus barbatus",c:"Seafood",e:"🐟",u:"kg",b:[10,25],max:30},
+  {n:"Common Sole (Dil)",s:"Solea solea",c:"Seafood",e:"🐟",u:"kg",b:[15,35],max:70},
+  {n:"Dusky Grouper (Orfoz)",s:"Epinephelus marginatus",c:"Seafood",e:"🐟",u:"kg",b:[18,40],max:150,w:"Protected or size-limited in parts of the Mediterranean — check local rules."},
+  {n:"Red Snapper",s:"Lutjanus campechanus",c:"Seafood",e:"🐟",u:"kg",b:[10,22],max:100},
+  {n:"Mahi-mahi (Dorado)",s:"Coryphaena hippurus",c:"Seafood",e:"🐬",u:"kg",b:[8,18],max:210},
+  /* Sport fish (6) */
+  {n:"Blue Marlin",s:"Makaira nigricans",c:"Sport",e:"🗡️",u:"kg",b:[5,15],max:500,w:"Prized catch-and-release species; sale is restricted in some countries."},
+  {n:"Sailfish",s:"Istiophorus platypterus",c:"Sport",e:"⛵",u:"kg",b:[4,12],max:340,w:"Commonly catch-and-release; check local regulations before keeping."},
+  {n:"Tarpon",s:"Megalops atlanticus",c:"Sport",e:"🐟",u:"each",b:[0,0],max:250,p:1,pw:"Catch-and-release only in many regions (e.g. Florida); no legal market."},
+  {n:"Giant Trevally",s:"Caranx ignobilis",c:"Sport",e:"🐟",u:"kg",b:[4,10],max:170},
+  {n:"Wahoo",s:"Acanthocybium solandri",c:"Sport",e:"🐟",u:"kg",b:[8,18],max:250},
+  {n:"Great Barracuda",s:"Sphyraena barracuda",c:"Sport",e:"🐊",u:"kg",b:[3,8],max:200,w:"Large specimens may carry ciguatera toxin — often not sold for food."},
+  /* Sharks (5) */
+  {n:"Great White Shark",s:"Carcharodon carcharias",c:"Sharks",e:"🦈",u:"each",b:[0,0],max:600,p:1,pw:"CITES-protected. Catching or trading is illegal in most of the world."},
+  {n:"Whale Shark",s:"Rhincodon typus",c:"Sharks",e:"🦈",u:"each",b:[0,0],max:1200,p:1,pw:"Endangered and internationally protected."},
+  {n:"Great Hammerhead",s:"Sphyrna mokarran",c:"Sharks",e:"🦈",u:"each",b:[0,0],max:600,p:1,pw:"Critically endangered; CITES-listed."},
+  {n:"Shortfin Mako",s:"Isurus oxyrinchus",c:"Sharks",e:"🦈",u:"kg",b:[0,0],max:400,p:1,pw:"CITES Appendix II — retention banned in many fisheries."},
+  {n:"Blue Shark",s:"Prionace glauca",c:"Sharks",e:"🦈",u:"kg",b:[1,4],max:380,w:"Legal in some fisheries but heavily regulated — check local rules."},
+  /* Rays (3) */
+  {n:"Giant Manta Ray",s:"Mobula birostris",c:"Rays",e:"🛸",u:"each",b:[0,0],max:700,p:1,pw:"Endangered; CITES-listed. Trade is illegal."},
+  {n:"Common Stingray",s:"Dasyatis pastinaca",c:"Rays",e:"🛸",u:"kg",b:[2,6],max:140,w:"Venomous barb — handle with care."},
+  {n:"Spotted Eagle Ray",s:"Aetobatus narinari",c:"Rays",e:"🛸",u:"each",b:[0,0],max:330,p:1,pw:"Protected in several regions (e.g. Florida, Maldives)."},
+  /* Eels (3) */
+  {n:"European Eel (Yılan Balığı)",s:"Anguilla anguilla",c:"Eels",e:"🪱",u:"kg",b:[0,0],max:130,p:1,pw:"Critically endangered; CITES-listed. Export/trade heavily restricted."},
+  {n:"Moray Eel",s:"Muraena helena",c:"Eels",e:"🪱",u:"kg",b:[3,9],max:150,w:"Bites! Some morays carry ciguatera toxin."},
+  {n:"Electric Eel",s:"Electrophorus electricus",c:"Eels",e:"⚡",u:"each",b:[150,600],max:250,w:"Delivers real electric shocks — specialist aquarium animal only."},
+  /* Deep sea & wildlife (7) */
+  {n:"Humpback Anglerfish",s:"Melanocetus johnsonii",c:"Deep Sea",e:"🎣",u:"each",b:[0,0],max:18,p:1,pw:"Deep-sea wildlife — not collected or traded; scientific interest only."},
+  {n:"Lanternfish",s:"Myctophidae family",c:"Deep Sea",e:"✨",u:"kg",b:[0,1],max:15,w:"Mostly of scientific/industrial interest; no consumer market."},
+  {n:"Gulper Eel",s:"Eurypharynx pelecanoides",c:"Deep Sea",e:"🪱",u:"each",b:[0,0],max:75,p:1,pw:"Deep-sea wildlife — not collected or traded."},
+  {n:"Fangtooth",s:"Anoplogaster cornuta",c:"Deep Sea",e:"🦷",u:"each",b:[0,0],max:18,p:1,pw:"Deep-sea wildlife — not collected or traded."},
+  {n:"Blobfish",s:"Psychrolutes marcidus",c:"Deep Sea",e:"🫠",u:"each",b:[0,0],max:30,p:1,pw:"Deep-sea wildlife — famous online, but not a market species."},
+  {n:"Giant Oarfish",s:"Regalecus glesne",c:"Deep Sea",e:"🐉",u:"each",b:[0,0],max:800,p:1,pw:"Rare deep-sea wildlife — sightings are reported to science, not sold."},
+  {n:"Coelacanth",s:"Latimeria chalumnae",c:"Deep Sea",e:"🦕",u:"each",b:[0,0],max:200,p:1,pw:"A living fossil. Critically endangered and fully protected — never traded."}
+];
+
+const CATEGORIES = ["All","Favorites","Aquarium","Freshwater","Seafood","Sport","Sharks","Rays","Eels","Deep Sea"];
+
+/* fixed demo exchange rates (illustrative only) */
+const RATES = {USD:{sym:"$",r:1},EUR:{sym:"€",r:0.92},TRY:{sym:"₺",r:41}};
+
+/* ---------------- state ---------------- */
+let currency="USD", activeCat="All", query="", selected=null;
+let favorites=loadLS("fw_favs",[]);
+let recents=loadLS("fw_recents",[]);
+
+function loadLS(k,fb){try{const v=localStorage.getItem(k);return v?JSON.parse(v):fb}catch(e){return fb}}
+function saveLS(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+
+/* ---------------- helpers ---------------- */
+const $=id=>document.getElementById(id);
+function fmt(v){
+  const {sym,r}=RATES[currency];
+  const x=v*r;
+  const num=x>=100?Math.round(x).toLocaleString("en-US"):(Math.round(x*10)/10).toLocaleString("en-US");
+  return sym+num;
+}
+function slug(sp){return sp.n}
+
+/* ---------------- rendering ---------------- */
+function renderChips(){
+  $("chips").innerHTML=CATEGORIES.map(c=>
+    `<button class="chip ${c===activeCat?"active":""}" data-cat="${c}">${c==="Favorites"?"⭐ Favorites":c}</button>`).join("");
+}
+function filtered(){
+  const q=query.trim().toLowerCase();
+  return SPECIES.filter(sp=>{
+    if(activeCat==="Favorites"&&!favorites.includes(slug(sp)))return false;
+    if(activeCat!=="All"&&activeCat!=="Favorites"&&sp.c!==activeCat)return false;
+    if(q&&!(sp.n.toLowerCase().includes(q)||sp.s.toLowerCase().includes(q)||sp.c.toLowerCase().includes(q)))return false;
+    return true;
+  });
+}
+function renderGrid(){
+  const list=filtered();
+  $("countNote").textContent=`${list.length} of ${SPECIES.length} species`;
+  $("speciesGrid").innerHTML=list.length?list.map(sp=>{
+    const fav=favorites.includes(slug(sp));
+    return `<div class="species-card ${selected===sp?"selected":""}" data-n="${sp.n}">
+      <button class="fav-btn ${fav?"faved":""}" data-fav="${sp.n}" title="Favorite">${fav?"★":"☆"}</button>
+      <div class="emoji">${sp.e}</div>
+      <div class="name">${sp.n}</div>
+      <div class="sci">${sp.s}</div>
+      <div class="cat">${sp.c}</div>
+      ${sp.p?`<span class="protected-tag">PROTECTED</span>`:""}
+    </div>`;
+  }).join(""):`<div class="empty-msg">No fish match your search. 🎣</div>`;
+}
+function renderEstimator(){
+  if(!selected){$("noSelection").style.display="block";$("estimator").style.display="none";return}
+  $("noSelection").style.display="none";$("estimator").style.display="block";
+  $("selEmoji").textContent=selected.e;
+  $("selName").textContent=selected.n;
+  $("selSci").textContent=selected.s+" · "+selected.c;
+  const len=$("lenInput");
+  len.max=selected.max||200;
+  if(+len.value>+len.max)len.value=len.max;
+  if(+len.value<1)len.value=1;
+  len.value=Math.min(Math.max(Math.round(len.max*0.4),1),len.max);
+  $("lenVal").textContent=len.value;
+  $("weightInput").value="";
+  $("resultBox").className="result";
+  const wb=$("warnBox");
+  if(selected.p){wb.textContent="🚫 "+selected.pw;wb.classList.add("show")}
+  else if(selected.w){wb.textContent="⚠️ "+selected.w;wb.classList.add("show")}
+  else wb.classList.remove("show");
+  $("photoPreview").innerHTML="";
+}
+function renderFavs(){
+  const el=$("favList");
+  if(!favorites.length){el.innerHTML=`<div class="placeholder">No favorites yet — tap the star on a fish card.</div>`;return}
+  el.innerHTML=favorites.map(n=>{
+    const sp=SPECIES.find(s=>s.n===n);if(!sp)return"";
+    return `<div class="mini-item">
+      <span>${sp.e}</span>
+      <div class="grow"><b>${sp.n}</b><div class="sub">${sp.c}</div></div>
+      <button data-goto="${sp.n}" title="Open">↗</button>
+      <button data-unfav="${sp.n}" title="Remove">✕</button>
+    </div>`;
+  }).join("");
+}
+function renderRecents(){
+  const el=$("recentList");
+  if(!recents.length){el.innerHTML=`<div class="placeholder">Estimates you make will appear here.</div>`;return}
+  el.innerHTML=recents.map(r=>`
+    <div class="mini-item">
+      <span>${r.e}</span>
+      <div class="grow"><b>${r.n}</b><div class="sub">${r.len} cm · ${r.w} kg · ${r.cond}</div></div>
+      <div class="amount">${r.noval?"—":fmt(r.lo)+"–"+fmt(r.hi)}</div>
+    </div>`).join("");
+}
+function renderAll(){renderChips();renderGrid();renderEstimator();renderFavs();renderRecents()}
+
+/* ---------------- estimation (demo model) ---------------- */
+function estimate(){
+  if(!selected)return;
+  const len=+$("lenInput").value;
+  let w=parseFloat($("weightInput").value);
+  /* rough demo length→weight: W(kg) ≈ 0.00001 × L(cm)^3 (typical fusiform fish) */
+  if(!w||w<=0)w=Math.max(0.001,0.00001*Math.pow(len,3));
+  w=Math.round(w*100)/100;
+  const cond=+$("condInput").value;
+  const condTxt=$("condInput").options[$("condInput").selectedIndex].text.split(" —")[0];
+  const box=$("resultBox");
+  let entry={n:selected.n,e:selected.e,len,w,cond:condTxt};
+  if(selected.p){
+    box.className="result noval show";
+    $("resultRange").textContent="No legal market value — protected species";
+    $("resultMeta").textContent="This species must not be caught, kept, or sold.";
+    entry.noval=true;
+  }else{
+    /* size factor: bigger relative to species max → up to +60% */
+    const rel=Math.min(len/(selected.max||100),1);
+    const sizeF=0.7+0.9*rel;
+    let lo,hi;
+    if(selected.u==="kg"){lo=selected.b[0]*w*sizeF*cond;hi=selected.b[1]*w*sizeF*cond}
+    else{lo=selected.b[0]*sizeF*cond;hi=selected.b[1]*sizeF*cond}
+    lo=Math.max(lo,0.1);hi=Math.max(hi,lo);
+    box.className="result show";
+    $("resultRange").textContent=fmt(lo)+" – "+fmt(hi);
+    $("resultMeta").textContent=`${selected.u==="kg"?"≈ "+w+" kg at demo market rates":"per specimen (demo)"} · ${condTxt} condition · demo estimate, not real pricing`;
+    entry.lo=lo;entry.hi=hi;
+  }
+  recents.unshift(entry);
+  recents=recents.slice(0,8);
+  saveLS("fw_recents",recents);
+  renderRecents();
+}
+
+/* ---------------- events ---------------- */
+$("chips").addEventListener("click",e=>{
+  const c=e.target.closest("[data-cat]");if(!c)return;
+  activeCat=c.dataset.cat;renderChips();renderGrid();
+});
+$("searchInput").addEventListener("input",e=>{query=e.target.value;renderGrid()});
+$("speciesGrid").addEventListener("click",e=>{
+  const favB=e.target.closest("[data-fav]");
+  if(favB){
+    const n=favB.dataset.fav;
+    favorites=favorites.includes(n)?favorites.filter(x=>x!==n):[...favorites,n];
+    saveLS("fw_favs",favorites);renderGrid();renderFavs();return;
+  }
+  const card=e.target.closest(".species-card");if(!card)return;
+  selected=SPECIES.find(s=>s.n===card.dataset.n);
+  renderGrid();renderEstimator();
+  if(window.innerWidth<900)$("estimatorPanel").scrollIntoView({behavior:"smooth"});
+});
+$("favList").addEventListener("click",e=>{
+  const g=e.target.closest("[data-goto]"),u=e.target.closest("[data-unfav]");
+  if(u){favorites=favorites.filter(x=>x!==u.dataset.unfav);saveLS("fw_favs",favorites);renderGrid();renderFavs();return}
+  if(g){selected=SPECIES.find(s=>s.n===g.dataset.goto);renderGrid();renderEstimator();$("estimatorPanel").scrollIntoView({behavior:"smooth"})}
+});
+$("currencySwitch").addEventListener("click",e=>{
+  const b=e.target.closest("[data-cur]");if(!b)return;
+  currency=b.dataset.cur;
+  document.querySelectorAll("#currencySwitch button").forEach(x=>x.classList.toggle("active",x===b));
+  renderRecents();
+  if($("resultBox").classList.contains("show")&&selected&&!selected.p)estimate();
+});
+$("lenInput").addEventListener("input",e=>$("lenVal").textContent=e.target.value);
+$("estimateBtn").addEventListener("click",estimate);
+$("photoDrop").addEventListener("click",()=>$("photoInput").click());
+$("photoInput").addEventListener("change",e=>{
+  const f=e.target.files[0];if(!f)return;
+  const url=URL.createObjectURL(f);
+  $("photoPreview").innerHTML=`<img src="${url}" alt="Your fish photo"><div style="font-size:.75rem;margin-top:6px">Photo preview only — demo has no real AI identification. Pick the species manually.</div>`;
+});
+
+/* ---------------- init ---------------- */
+renderAll();
+</script>
+</body>
+</html>
