@@ -103,6 +103,22 @@
   }
   .photo-drop:hover{border-color:var(--accent);color:var(--text)}
   .photo-drop img{max-width:100%;max-height:180px;border-radius:10px;margin-top:10px}
+  .ai-box{display:none;margin:-6px 0 16px;background:rgba(55,195,255,.07);border:1px solid rgba(55,195,255,.35);border-radius:12px;padding:12px 14px}
+  .ai-box.show{display:block}
+  .ai-status{font-size:.85rem;color:var(--text-dim)}
+  .ai-status .spin{display:inline-block;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .ai-guesses{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+  .ai-guess{
+    display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
+    border-radius:10px;padding:9px 12px;cursor:pointer;transition:.15s;text-align:left;color:var(--text);
+    font-size:.88rem;width:100%;
+  }
+  .ai-guess:hover{border-color:var(--accent);background:var(--card-hover)}
+  .ai-guess .conf{margin-left:auto;color:var(--accent);font-weight:800;white-space:nowrap}
+  .ai-guess .bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:4px}
+  .ai-guess .bar i{display:block;height:100%;background:var(--accent)}
+  .ai-note{font-size:.72rem;color:var(--text-dim);margin-top:8px}
   .field{margin-bottom:14px}
   .field label{display:block;font-size:.82rem;color:var(--text-dim);margin-bottom:6px;font-weight:600}
   .field .val{color:var(--accent);font-weight:800}
@@ -166,7 +182,7 @@
   </div>
 </header>
 
-<div class="demo-banner">⚠️ Demo prototype — species identification and prices are simulated estimates, not live market data or real AI photo recognition.</div>
+<div class="demo-banner">⚠️ Demo prototype — prices are simulated estimates, not live market data. Photo ID runs privately on your device and recognizes common fish types; always confirm the species yourself.</div>
 
 <main>
   <div class="layout">
@@ -184,8 +200,22 @@
       </div>
     </section>
 
-    <!-- RIGHT: estimator + lists -->
+    <!-- RIGHT: photo ID + estimator + lists -->
     <section>
+      <div class="panel" id="photoPanel">
+        <h2>📷 Identify by photo</h2>
+        <div class="photo-drop" id="photoDrop">
+          Take a photo or upload a picture of your fish
+          <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+          <div id="photoPreview"></div>
+        </div>
+        <div class="ai-box" id="aiBox">
+          <div class="ai-status" id="aiStatus"></div>
+          <div class="ai-guesses" id="aiGuesses"></div>
+        </div>
+        <div class="ai-note">Runs entirely on your device (TensorFlow.js MobileNet) — no photo ever leaves your phone. It recognizes common fish types; confirm the exact species before estimating.</div>
+      </div>
+
       <div class="panel" id="estimatorPanel">
         <h2>Value estimator</h2>
         <div id="noSelection" class="placeholder">Select a fish on the left to start an estimate.</div>
@@ -196,12 +226,6 @@
               <div class="name" id="selName"></div>
               <div class="sci" id="selSci"></div>
             </div>
-          </div>
-
-          <div class="photo-drop" id="photoDrop">
-            📷 Add a photo (tap to upload or use camera)
-            <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
-            <div id="photoPreview"></div>
           </div>
 
           <div class="field">
@@ -247,7 +271,7 @@
 
 <footer>
   <p><strong>Wildlife &amp; legal notice:</strong> Several species in this catalog (marked <span style="color:var(--danger)">PROTECTED</span>) are endangered or protected by law (e.g. CITES). Catching, keeping, or trading them may be illegal in your country. FishWorth shows no market value for protected wildlife and does not encourage catching or selling any protected species. Always follow local fishing regulations, seasons, and size limits.</p>
-  <p style="margin-top:10px"><strong>Demo disclaimer:</strong> FishWorth / FİSH is a browser prototype. The photo feature only previews your image — it does not perform real AI identification. Value ranges are illustrative demo figures with fixed example exchange rates (not live market prices). Do not use them for real transactions.</p>
+  <p style="margin-top:10px"><strong>Demo disclaimer:</strong> FishWorth / FİSH is a browser prototype. Photo identification runs entirely on your device with an open-source model (TensorFlow.js MobileNet); photos are never uploaded anywhere. The model recognizes common fish types only and can be wrong — always confirm the species yourself. Value ranges are illustrative demo figures with fixed example exchange rates (not live market prices). Do not use them for real transactions.</p>
   <p style="margin-top:10px">FishWorth · FİSH — a hobby project. Built for learning and fun. 🐠</p>
 </footer>
 
@@ -410,7 +434,6 @@ function renderEstimator(){
   if(selected.p){wb.textContent="🚫 "+selected.pw;wb.classList.add("show")}
   else if(selected.w){wb.textContent="⚠️ "+selected.w;wb.classList.add("show")}
   else wb.classList.remove("show");
-  $("photoPreview").innerHTML="";
 }
 function renderFavs(){
   const el=$("favList");
@@ -505,11 +528,119 @@ $("currencySwitch").addEventListener("click",e=>{
 });
 $("lenInput").addEventListener("input",e=>$("lenVal").textContent=e.target.value);
 $("estimateBtn").addEventListener("click",estimate);
+/* ---------------- on-device photo identification ---------------- */
+/* Maps MobileNet's ImageNet classes to species in this catalog.
+   MobileNet knows ~16 fish classes, so guesses are suggestions, not certainty. */
+const ID_MAP=[
+  {k:"goldfish",sp:["Goldfish","Koi Carp"]},
+  {k:"great white shark",sp:["Great White Shark"]},
+  {k:"tiger shark",sp:["Blue Shark","Shortfin Mako"]},
+  {k:"hammerhead",sp:["Great Hammerhead"]},
+  {k:"electric ray",sp:["Common Stingray"]},
+  {k:"stingray",sp:["Common Stingray","Spotted Eagle Ray"]},
+  {k:"barracouta",sp:["Great Barracuda","Wahoo"]},
+  {k:"coho",sp:["Atlantic Salmon (Somon)","Rainbow Trout (Alabalık)","Brown Trout"]},
+  {k:"eel",sp:["Moray Eel","European Eel (Yılan Balığı)","Electric Eel"]},
+  {k:"anemone fish",sp:["Clownfish"]},
+  {k:"sturgeon",sp:["Beluga Sturgeon (Mersin)"]},
+  {k:"gar",sp:["Northern Pike"]},
+  {k:"tench",sp:["Common Carp (Sazan)"]},
+  {k:"rock beauty",sp:["Freshwater Angelfish","Blue Tang"]},
+  {k:"lionfish",sp:[],msg:"a lionfish — venomous, and not in this catalog"},
+  {k:"puffer",sp:[],msg:"a pufferfish — not in this catalog"},
+  {k:"jellyfish",sp:[],msg:"a jellyfish — that's not a fish!"},
+  {k:"starfish",sp:[],msg:"a starfish — that's not a fish!"},
+  {k:"sea lion",sp:[],msg:"a sea lion — definitely not a fish 😄"},
+  {k:"killer whale",sp:[],msg:"an orca — a mammal, not a fish!"},
+  {k:"grey whale",sp:[],msg:"a whale — a mammal, not a fish!"},
+  {k:"dugong",sp:[],msg:"a dugong — a mammal, not a fish!"},
+  {k:"axolotl",sp:[],msg:"an axolotl — an amphibian, not a fish!"}
+];
+let aiModel=null,aiLoading=null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=()=>rej(new Error("Failed to load "+src));document.head.appendChild(s)})}
+function getModel(){
+  if(aiModel)return Promise.resolve(aiModel);
+  if(!aiLoading){
+    aiLoading=(async()=>{
+      await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js");
+      await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js");
+      aiModel=await mobilenet.load({version:2,alpha:1.0});
+      return aiModel;
+    })().catch(err=>{aiLoading=null;throw err});
+  }
+  return aiLoading;
+}
+function aiStatus(html){$("aiBox").classList.add("show");$("aiStatus").innerHTML=html}
+function pickSpecies(name){
+  const sp=SPECIES.find(s=>s.n===name);if(!sp)return;
+  selected=sp;query="";$("searchInput").value="";activeCat="All";
+  renderChips();renderGrid();renderEstimator();
+  $("estimatorPanel").scrollIntoView({behavior:"smooth"});
+}
+let aiRun=0;
+async function analyzePhoto(imgEl){
+  const run=++aiRun;
+  $("aiGuesses").innerHTML="";
+  try{
+    aiStatus(`<span class="spin">🌀</span> Loading AI model (first time only)…`);
+    const model=await getModel();
+    if(run!==aiRun)return;
+    aiStatus(`<span class="spin">🌀</span> Analyzing photo…`);
+    const preds=await model.classify(imgEl,6);
+    if(run!==aiRun)return;
+    const seen=new Set(),guesses=[];let funny=null;
+    for(const p of preds){
+      const cls=p.className.toLowerCase();
+      const hit=ID_MAP.find(m=>new RegExp("\\b"+m.k+"\\b").test(cls));
+      if(!hit)continue;
+      if(hit.msg&&!funny&&p.probability>0.25)funny={msg:hit.msg,prob:p.probability};
+      if(p.probability<0.01)continue;
+      for(const n of hit.sp){
+        if(seen.has(n))continue;seen.add(n);
+        guesses.push({n,prob:p.probability});
+      }
+    }
+    if(guesses.length){
+      aiStatus(`🎯 Best matches — tap one to confirm:`);
+      $("aiGuesses").innerHTML=guesses.slice(0,4).map(g=>{
+        const sp=SPECIES.find(s=>s.n===g.n);if(!sp)return"";
+        const pct=Math.round(g.prob*100);
+        return `<button class="ai-guess" data-pick="${sp.n}">
+          <span style="font-size:1.3rem">${sp.e}</span>
+          <span style="flex:1">
+            <b>${sp.n}</b>${sp.p?' <span class="protected-tag">PROTECTED</span>':''}
+            <span class="bar"><i style="width:${Math.max(pct,4)}%"></i></span>
+          </span>
+          <span class="conf">${pct}%</span>
+        </button>`;
+      }).join("");
+    }else if(funny){
+      aiStatus(`🤔 That looks like ${funny.msg} (${Math.round(funny.prob*100)}% sure). Try another photo, or pick a species from the list.`);
+    }else{
+      const top=preds[0];
+      aiStatus(`😅 Couldn't recognize a fish here${top?` — the AI's best guess was “${top.className.split(",")[0]}”`:""}. The on-device model only knows common fish types. Try a clearer side-on photo, or pick the species from the list.`);
+    }
+  }catch(err){
+    if(run===aiRun)aiStatus(`⚠️ AI model couldn't load (are you offline?). You can still pick the species manually. <span style="opacity:.6">${String(err.message||err)}</span>`);
+  }
+}
 $("photoDrop").addEventListener("click",()=>$("photoInput").click());
 $("photoInput").addEventListener("change",e=>{
   const f=e.target.files[0];if(!f)return;
+  aiRun++;
+  $("aiGuesses").innerHTML="";
+  aiStatus(`<span class="spin">🌀</span> Reading photo…`);
   const url=URL.createObjectURL(f);
-  $("photoPreview").innerHTML=`<img src="${url}" alt="Your fish photo"><div style="font-size:.75rem;margin-top:6px">Photo preview only — demo has no real AI identification. Pick the species manually.</div>`;
+  const img=new Image();
+  img.onload=()=>analyzePhoto(img);
+  img.src=url;
+  img.alt="Your fish photo";
+  const pv=$("photoPreview");pv.innerHTML="";pv.appendChild(img);
+  e.target.value="";
+});
+$("aiGuesses").addEventListener("click",e=>{
+  const b=e.target.closest("[data-pick]");if(!b)return;
+  pickSpecies(b.dataset.pick);
 });
 
 /* ---------------- init ---------------- */
