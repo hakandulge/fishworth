@@ -4,7 +4,7 @@
 
 ## Try it
 
-Live: _(deployment URL added after deploy)_
+Live: **https://fishworth.vercel.app**
 
 Or open it locally — it's a single self-contained file with no dependencies or build step:
 
